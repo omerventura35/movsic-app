@@ -141,6 +141,9 @@ if (NATIVE) {
   if (NATIVE.youtube) state.ytApiKey = NATIVE_KEY_MARK;
   if (NATIVE.spotifyClientId) state.spotifyClientId = NATIVE.spotifyClientId;
 }
+// Web version: Spotify Client IDs are public (PKCE has no secret)
+const WEB_SPOTIFY_CLIENT_ID = 'a48e2cfca09e4f3d80512b7a22f74280';
+if (!NATIVE && !state.spotifyClientId) state.spotifyClientId = WEB_SPOTIFY_CLIENT_ID;
 
 (function routeKeyedYouTubeCallsThroughNativeProxy() {
   const origFetch = window.fetch.bind(window);
