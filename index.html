@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>Movsic — Movies &amp; YT Music</title>
+  <!-- Everything is bundled in the APK so the app starts offline -->
+  <link rel="stylesheet" href="css/fonts.css" />
+  <link rel="stylesheet" href="css/tailwind.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+</head>
+<body class="pb-32">
+  <!-- Clean One UI Top App Bar -->
+  <header class="sticky top-0 z-40 bg-black/92 backdrop-blur-md border-b border-white/[0.06]">
+    <div class="max-w-xl sm:max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <svg class="w-7 h-7 shrink-0" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="#141418" stroke="rgba(255,255,255,0.08)"/>
+          <path d="M12 11.5L24.5 20L12 28.5V11.5Z" stroke="#3E91FF" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="M23.5 16.5C26 16.5 27 14 29 14" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M22.5 21C25.5 21 26.8 18.5 29.5 18.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M20.5 25.5C24 25.5 26 23 29.5 23" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <span class="font-extrabold text-[19px] tracking-tight text-white leading-none">Movsic</span>
+        <span id="headerWatchedBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-onecard text-oneblue leading-none">0/500</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnLangToggle" type="button" class="h-9 px-2.5 rounded-full bg-onecard hover:bg-onecard2 border border-white/[0.08] text-[12px] font-semibold text-zinc-100 transition flex items-center justify-center whitespace-nowrap">
+          <span id="langLabel">עב</span>
+        </button>
+        <button id="btnOpenStats" type="button" class="w-9 h-9 rounded-full bg-onecard hover:bg-onecard2 border border-white/[0.08] text-zinc-200 transition flex items-center justify-center shrink-0" aria-label="Stats">
+          <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
+        </button>
+        <button id="btnOpenSettings" type="button" class="w-9 h-9 rounded-full bg-onecard hover:bg-onecard2 border border-white/[0.08] text-zinc-200 transition flex items-center justify-center shrink-0" aria-label="Settings">
+          <i data-lucide="more-vertical" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Phone-First Content Area -->
+  <main id="appMain" class="max-w-xl sm:max-w-3xl mx-auto px-4 pt-3"></main>
+
+  <!-- Floating One UI Pill Bottom Navigation -->
+  <div class="fixed bottom-3 inset-x-0 z-40 px-3 pointer-events-none">
+    <nav class="one-dock pointer-events-auto max-w-md mx-auto rounded-full px-2 py-1.5 grid grid-cols-4 gap-1">
+      <button type="button" data-tab="movies" class="nav-btn h-12 rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition">
+        <i data-lucide="film" class="w-[19px] h-[19px]"></i>
+        <span data-i18n="navMovies">Top 500</span>
+      </button>
+      <button type="button" data-tab="picker" class="nav-btn h-12 rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition">
+        <i data-lucide="sliders-horizontal" class="w-[19px] h-[19px]"></i>
+        <span data-i18n="navPicker">Picker</span>
+      </button>
+      <button type="button" data-tab="ranker" class="nav-btn h-12 rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition">
+        <i data-lucide="trophy" class="w-[19px] h-[19px]"></i>
+        <span data-i18n="navRanker">Ranker</span>
+      </button>
+      <button type="button" data-tab="music" class="nav-btn h-12 rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition">
+        <i data-lucide="music-2" class="w-[19px] h-[19px]"></i>
+        <span data-i18n="navMusic">YT Music</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Centered Floating One UI Pop-Up Modal -->
+  <div id="modalRoot" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3.5 sm:p-5 overflow-y-auto">
+    <div id="modalCard" class="w-full max-w-md sm:max-w-lg bg-[#1C1C20] border border-white/10 rounded-[28px] shadow-2xl overflow-hidden max-h-[86vh] overflow-y-auto sheet-in"></div>
+  </div>
+
+  <!-- One UI Pill Toast -->
+  <div id="toastEl" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 px-4 py-2.5 rounded-full bg-[#2C2C32] text-white text-[13px] font-medium shadow-2xl max-w-[90vw] text-center">
+    <span id="toastText"></span>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/my-movies.js"></script>
+  <script src="js/movie-details.js"></script>
+  <script src="js/tab-movies.js"></script>
+  <script src="js/tab-picker.js"></script>
+  <script src="js/group-night.js"></script>
+  <script src="js/recommendations.js"></script>
+  <script src="js/recap.js"></script>
+  <script src="js/tab-ranker.js"></script>
+  <script src="js/tab-music.js"></script>
+  <script src="js/spotify.js"></script>
+  <script src="js/playlist-clash.js"></script>
+  <script src="js/modals.js"></script>
+  <script src="js/invite.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
