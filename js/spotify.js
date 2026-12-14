@@ -102,8 +102,16 @@ async function exportPlaylistDirectlyToSpotify(pl, tracks) {
     const meRes = await fetch('https://api.spotify.com/v1/me', {
       headers: { 'Authorization': 'Bearer ' + token }
     });
-    const me = await meRes.json();
-    if (!me || !me.id) { await startSpotifyPKCE(); return; }
+    const me = await meRes.json().catch(() => ({}));
+    if (meRes.status === 401) { await startSpotifyPKCE(); return; } // expired sign-in
+    if (!meRes.ok || !me || !me.id) {
+      // 403 usually means the Spotify developer app's owner has no Premium (Spotify rule since 2026)
+      const why = (me && me.error && me.error.message) || '';
+      showToast(meRes.status === 403
+        ? (state.lang === 'he' ? 'Spotify חוסם את האפליקציה: לבעלים של אפליקציית המפתחים צריך Spotify Premium' : 'Spotify blocked the app: the Spotify developer app owner needs Spotify Premium')
+        : (state.lang === 'he' ? 'שגיאת Spotify' : 'Spotify error') + (why ? ': ' + why.slice(0, 60) : ''));
+      return;
+    }
 
     const crRes = await fetch('https://api.spotify.com/v1/me/playlists', {
       method: 'POST',
