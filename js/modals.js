@@ -110,6 +110,7 @@ function openSettingsModal() {
         <div class="text-[13px] font-semibold text-white">${t('apkGuideTitle')}</div>
         <p class="text-[12px] text-onesub leading-relaxed">${t('apkGuideText')}</p>
       </div>
+      ${renderAiSettingsSection()}
       ${renderAppVersionSection()}
       ${NATIVE && NATIVE.tmdb ? `<p class="text-[10px] text-onesub text-center">Movie posters &amp; streaming data: TMDB and JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>` : ''}
       <div class="flex items-center justify-between pt-1">
@@ -166,6 +167,7 @@ function openSettingsModal() {
     if (btn) { btn.disabled = false; btn.style.opacity = ''; }
   };
   bindAppVersionSection();
+  bindAiSettingsSection();
   document.getElementById('btnDriveBackup')?.addEventListener('click', () => runDrive('btnDriveBackup', async () => {
     await driveBackupNow();
     closeModal();

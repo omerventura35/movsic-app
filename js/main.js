@@ -124,6 +124,8 @@ function bindTabEvents() {
     document.getElementById('btnLobbyStartQuiz')?.addEventListener('click', startLiveQuestionnaire);
     bindLiveGroupQuizEvents();
     bindRoomInviteEvents();
+    bindAiPickerEvents();
+    bindAiGroupPick();
     document.getElementById('btnGrpQuizBack')?.addEventListener('click', () => {
       if (state.group.quizStep > 1) state.group.quizStep -= 1;
       else state.group.phase = state.group.mode === 'live' ? 'lobby' : 'setup';

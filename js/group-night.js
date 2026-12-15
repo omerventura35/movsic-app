@@ -20,6 +20,7 @@ function broadcastToGuests(msg) {
 
 function resetLiveQuizState() {
   const g = state.group;
+  g.aiPick = null;
   SESSION_MOVIES.clear();
   g.quizStarted = false;
   g.profiles = {};
@@ -152,6 +153,9 @@ function joinLiveMovieNight(rawPin) {
         } else if (data.type === 'START_QUIZ') {
           g.quizStarted = true;
           if (g.phase === 'lobby') { g.phase = 'quiz'; g.quizStep = 1; render(); }
+        } else if (data.type === 'AI_PICK') {
+          g.aiPick = sanitizeAiGroupPick(data.pick);
+          render();
         } else if (data.type === 'DECK_MORE') {
           registerRoomMovies(data.movies);
           const more = (data.deckIds || []).filter(id => movieById(id) && !g.deckIds.includes(id));
@@ -1092,6 +1096,7 @@ function renderGroupMatchView() {
         <h2 class="text-[19px] font-bold text-white">${t('groupResultsTitle')}</h2>
         <button type="button" id="btnGrpReset" class="one-pill px-4 bg-onecard2 text-[12px] font-semibold text-white shrink-0">${t('groupNewSession')}</button>
       </div>
+      ${renderAiGroupPick(g)}
       ${g.mode === 'live' ? `
         <div class="bg-onecard2 rounded-[20px] p-4 text-center space-y-2.5">
           <div class="text-[13px] font-semibold text-white">${matchedMovies.length
@@ -1254,19 +1259,22 @@ function renderPickerTab() {
       </div>
 
       <!-- Mode Switcher: Match Quiz | Group Match | Filters -->
-      <div class="bg-onecard rounded-full p-1 grid grid-cols-3">
+      <div class="bg-onecard rounded-full p-1 grid grid-cols-4">
         <button type="button" data-picker-mode="quiz" class="h-10 rounded-full text-[12px] sm:text-[13px] font-semibold transition ${state.pickerMode === 'quiz' ? 'bg-oneblue text-white' : 'text-onesub'}">
           ${t('pickerModeQuiz')}
         </button>
         <button type="button" data-picker-mode="group" class="h-10 rounded-full text-[12px] sm:text-[13px] font-semibold transition ${state.pickerMode === 'group' ? 'bg-oneblue text-white' : 'text-onesub'}">
           ${t('pickerModeGroup')}
         </button>
+        <button type="button" data-picker-mode="ai" class="h-10 rounded-full text-[12px] sm:text-[13px] font-semibold transition flex items-center justify-center gap-1 ${state.pickerMode === 'ai' ? 'bg-oneblue text-white' : 'text-onesub'}">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>${state.lang === 'he' ? 'AI' : 'Ask AI'}</span>
+        </button>
         <button type="button" data-picker-mode="filter" class="h-10 rounded-full text-[12px] sm:text-[13px] font-semibold transition ${state.pickerMode === 'filter' ? 'bg-oneblue text-white' : 'text-onesub'}">
           ${t('pickerModeFilter')}
         </button>
       </div>
 
-      ${state.pickerMode === 'group' ? renderGroupMatchView() : state.pickerMode === 'quiz' ? (
+      ${state.pickerMode === 'ai' ? renderAiPickerView() : state.pickerMode === 'group' ? renderGroupMatchView() : state.pickerMode === 'quiz' ? (
         state.quizResults === null ? renderGuidedStep() : ''
       ) : `
         <div class="one-card p-4 sm:p-5 space-y-5">
@@ -1339,7 +1347,7 @@ function renderPickerTab() {
         </div>
       `}
 
-      ${state.pickerMode !== 'group' && state.quizResults !== null ? `
+      ${state.pickerMode !== 'group' && state.pickerMode !== 'ai' && state.quizResults !== null ? `
         <div class="one-card p-4 sm:p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-[17px] font-bold text-white">${t('finalThreeTitle')}</h2>

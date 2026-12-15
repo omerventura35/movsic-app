@@ -171,6 +171,7 @@ async function openMovieDetailModal(movieId, opts = {}) {
         `}
       </div>
 
+      ${renderAiDetailButton(m)}
       ${opts.swipe ? `
         <div class="grid grid-cols-2 gap-2.5 pt-1">
           <button type="button" id="btnDetailPass" class="one-btn bg-onecard2 text-zinc-200 text-[14px] font-bold flex items-center justify-center gap-2"><i data-lucide="x" class="w-5 h-5 text-red-400"></i><span>${t('groupNo')}</span></button>
@@ -202,6 +203,7 @@ async function openMovieDetailModal(movieId, opts = {}) {
       closeModal();
       toggleWatched(m.id, true);
     });
+    bindAiDetailButton();
     document.getElementById('btnDetailLike')?.addEventListener('click', () => { closeModal(); opts.swipe.onLike(); });
     document.getElementById('btnDetailPass')?.addEventListener('click', () => { closeModal(); opts.swipe.onPass(); });
     document.getElementById('btnDetailRemoveCustom')?.addEventListener('click', () => {

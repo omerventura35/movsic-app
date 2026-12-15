@@ -97,3 +97,8 @@ html[dir="rtl"] body { font-family: 'Heebo', 'Inter', Roboto, system-ui, sans-se
 /* Room invite QR */
 .room-qr { width: 196px; max-width: 70vw; }
 .room-qr svg { display: block; width: 100%; height: auto; }
+
+/* AI loading spinner */
+.ai-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; display: inline-block; animation: ai-spin 0.8s linear infinite; }
+@keyframes ai-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ai-spinner { animation: none; } }
