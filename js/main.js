@@ -33,6 +33,7 @@ function render() {
 function bindTabEvents() {
   if (state.tab === 'movies') {
     bindMyMoviesEvents();
+    bindWebInstallBanner();
     document.getElementById('btnToggleBulk')?.addEventListener('click', () => { state.bulkMode = !state.bulkMode; render(); });
     document.getElementById('movieSearchInput')?.addEventListener('input', (e) => {
       state.movieSearch = e.target.value; state.moviePageSize = 30;
@@ -351,3 +352,4 @@ document.addEventListener('keydown', (e) => {
 handleSpotifyCallbackIfPresent();
 render();
 checkInviteInUrl();
+setTimeout(() => checkForAppUpdate(), 2500);

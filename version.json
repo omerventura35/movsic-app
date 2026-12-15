@@ -1,0 +1,20 @@
+{
+  "versionCode": 3,
+  "versionName": "1.2",
+  "apk": "https://omerventura35.github.io/movsic-app/download/Movsic-1.2.apk",
+  "notes": [
+    "Automatic update check — new versions download with one tap",
+    "New adaptive app icon (works with themed icons on Android 13+)",
+    "Room invites by link and QR code — friends can join from the web",
+    "Search any movie online and read its summary and trailer",
+    "Swipe gestures and 'deal more cards' in live rooms"
+  ],
+  "notesHe": [
+    "בדיקת עדכונים אוטומטית — גרסה חדשה יורדת בהקשה אחת",
+    "אייקון חדש לאפליקציה (תומך באייקונים בעיצוב אישי באנדרואיד 13+)",
+    "הזמנה לחדר בקישור ובקוד QR — חברים מצטרפים גם מהדפדפן",
+    "חיפוש כל סרט ברשת עם תקציר וטריילר",
+    "החלקה בכרטיסים ו'חלק עוד סרטים' בחדרים חיים"
+  ],
+  "published": "2026-12-15T06:31:54Z"
+}

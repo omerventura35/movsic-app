@@ -47,6 +47,7 @@ function renderMoviesTab() {
 
   return `
     <section class="space-y-4">
+      ${renderWebInstallBanner()}
       <!-- One UI Large Title Header -->
       <div class="pt-2 pb-1 px-1 flex items-end justify-between gap-3">
         <div>
