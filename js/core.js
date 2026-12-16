@@ -311,7 +311,30 @@ window.movsicHandleBack = function () {
 
 // ---- TMDB (optional, key stays native): real posters + where-to-stream in your region
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w342';
-const STREAM_REGION = (NATIVE && NATIVE.region) || 'IL';
+// Country for "where to watch": the phone's network/SIM country in the app, the time zone on the web
+function detectStreamRegion() {
+  if (NATIVE && /^[A-Z]{2}$/.test(NATIVE.region || '')) return NATIVE.region;
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const byTz = { 'Asia/Jerusalem': 'IL', 'Asia/Tel_Aviv': 'IL', 'Europe/London': 'GB', 'Europe/Paris': 'FR', 'Europe/Berlin': 'DE',
+      'America/New_York': 'US', 'America/Chicago': 'US', 'America/Denver': 'US', 'America/Los_Angeles': 'US', 'America/Toronto': 'CA' };
+    if (byTz[tz]) return byTz[tz];
+    const lang = (navigator.language || '').split('-')[1];
+    if (/^[A-Z]{2}$/i.test(lang || '')) return lang.toUpperCase();
+  } catch (e) {}
+  return 'IL';
+}
+const STREAM_REGION = detectStreamRegion();
+function regionName(code) {
+  try { return new Intl.DisplayNames([state.lang === 'he' ? 'he' : 'en'], { type: 'region' }).of(code) || code; } catch (e) { return code; }
+}
+// JustWatch uses "uk" for the United Kingdom
+function justWatchSearchUrl(title) {
+  const c = STREAM_REGION === 'GB' ? 'uk' : STREAM_REGION.toLowerCase();
+  return `https://www.justwatch.com/${c}/search?q=${encodeURIComponent(title)}`;
+}
+// Bump when the way platforms are worked out changes, so old saved results are redone
+const PLATFORMS_VERSION = 2;
 async function tmdbGet(path) {
   const res = await fetch(APP_ORIGIN + '/api/tmdb/' + path);
   if (!res.ok) throw new Error('tmdb ' + res.status);

@@ -1,57 +1,20 @@
 // ======================== WATCHED & SMART INSERTION ========================
 // ======================== PLATFORM AVAILABILITY & MOVIE DETAILS POP-UP ========================
-const PLATFORM_CATALOGS = {
-  disney: new Set([
-    "The Lion King","Toy Story","Toy Story 2","Toy Story 3","Toy Story 5","WALL-E","Up","Inside Out","Soul","Coco",
-    "Finding Nemo","Monsters, Inc.","Ratatouille","The Incredibles","Beauty and the Beast","Aladdin","The Little Mermaid",
-    "Zootopia","Hoppers","The Nightmare Before Christmas","Who Framed Roger Rabbit",
-    "Star Wars: Episode IV - A New Hope","Star Wars: Episode V - The Empire Strikes Back","Star Wars: Episode VI - Return of the Jedi",
-    "Iron Man","The Avengers","Guardians of the Galaxy","Captain America: The Winter Soldier","Avengers: Infinity War","Avengers: Endgame","Black Panther","Logan","Deadpool",
-    "Avatar","Avatar: Fire and Ash","Titanic","Alien","Aliens","Predator","Die Hard","The Sound of Music","The Princess Bride","Home Alone",
-    "Edward Scissorhands","Fight Club","The Sixth Sense","The Martian","Ford v Ferrari","Jojo Rabbit","Poor Things","The Grand Budapest Hotel",
-    "The Royal Tenenbaums","Fantastic Mr. Fox","Moonrise Kingdom","The Banshees of Inisherin","Three Billboards Outside Ebbing, Missouri",
-    "Nomadland","The Devil Wears Prada","The Devil Wears Prada 2","12 Years a Slave","Black Swan","Birdman","The Revenant","Hidden Figures","Life of Pi","Little Miss Sunshine","Gone Girl","Bohemian Rhapsody"
-  ]),
-  netflix: new Set([
-    "The Irishman","Marriage Story","Frankenstein","Wake Up Dead Man: A Knives Out Mystery","Knives Out","All Quiet on the Western Front",
-    "The Social Network","Superbad","Shutter Island","Inception","Interstellar","The Dark Knight","Pulp Fiction","Goodfellas","Scarface",
-    "The Wolf of Wall Street","Django Unchained","Inglourious Basterds","Se7en","The Shawshank Redemption","Forrest Gump","Catch Me If You Can",
-    "Spider-Man: Into the Spider-Verse","Spider-Man: Across the Spider-Verse","Whiplash","Baby Driver","Uncut Gems","La La Land","Get Out"
-  ]),
-  prime: new Set([
-    "Project Hail Mary","Skyfall","Casino Royale","Rocky","Creed","The Silence of the Lambs","12 Angry Men","Raging Bull","Fargo",
-    "Manchester by the Sea","Sound of Metal","No Country for Old Men","The Big Lebowski","The Terminator","Terminator 2: Judgment Day",
-    "RoboCop","Rain Man","Platoon","The Apartment","Some Like It Hot","West Side Story","The Great Escape","The Magnificent Seven",
-    "Heat","Gladiator","Braveheart","The Godfather","The Godfather Part II","Saving Private Ryan","Top Gun","Top Gun: Maverick",
-    "Mission: Impossible","Mission: Impossible - Ghost Protocol","Mission: Impossible - Fallout","Mission: Impossible - The Final Reckoning",
-    "Dune","Dune: Part Two","Blade Runner 2049","Oppenheimer","The Brutalist","Conclave","Anora","Past Lives","Everything Everywhere All at Once","Sinners"
-  ]),
-  apple: new Set([
-    "CODA","Killers of the Flower Moon"
-  ])
-};
 
 async function resolveStreamingPlatforms(m) {
-  // Live data from TMDB/JustWatch when configured; otherwise the built-in lists below.
+  // Live data from TMDB/JustWatch for this country when a TMDB key is configured.
   const live = await tmdbStreamingPlatforms(m);
   if (live) return live;
   const qEnc = encodeURIComponent(m.t);
   const platforms = [];
-  if (PLATFORM_CATALOGS.netflix.has(m.t)) {
-    platforms.push({ id: 'netflix', name: 'Netflix', url: `https://www.netflix.com/search?q=${qEnc}`, cls: 'bg-[#E50914]/15 border-[#E50914]/45 text-[#FF4D57]' });
-  }
-  if (PLATFORM_CATALOGS.prime.has(m.t)) {
-    platforms.push({ id: 'prime', name: 'Prime Video', url: `https://www.primevideo.com/search?phrase=${qEnc}`, cls: 'bg-[#00A8E1]/15 border-[#00A8E1]/45 text-[#38BDF8]' });
-  }
-  if (PLATFORM_CATALOGS.disney.has(m.t)) {
-    platforms.push({ id: 'disney', name: 'Disney+', url: `https://www.disneyplus.com/search?q=${qEnc}`, cls: 'bg-[#113CCF]/25 border-[#3B82F6]/45 text-[#93C5FD]' });
-  }
+  // Netflix / Prime / Disney+ are only shown when TMDB confirms them for this country (above).
+  // Without TMDB there's no reliable per-country data for them, so the section links to JustWatch.
 
-  // Live check Apple TV / iTunes availability in Israel via free public iTunes Search API
-  let appleUrl = PLATFORM_CATALOGS.apple.has(m.t) ? `https://tv.apple.com/search?term=${qEnc}` : '';
-  if (!appleUrl) {
+  // Live check of Apple TV / iTunes in this country via Apple's free public search API
+  let appleUrl = '';
+  {
     try {
-      const itRes = await fetch(`https://itunes.apple.com/search?term=${qEnc}&media=movie&entity=movie&country=IL&limit=5`);
+      const itRes = await fetch(`https://itunes.apple.com/search?term=${qEnc}&media=movie&entity=movie&country=${STREAM_REGION}&limit=5`);
       if (itRes.ok) {
         const itData = await itRes.json();
         const match = (itData.results || []).find(r => {
@@ -133,7 +96,7 @@ async function openMovieDetailModal(movieId, opts = {}) {
   const cached = movieInfoCache[m.id] || {};
   const qEnc = encodeURIComponent(m.t);
   const ytSearchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${m.t} ${m.y} official trailer`);
-  const justWatchUrl = 'https://www.justwatch.com/il/search?q=' + qEnc;
+  const justWatchUrl = justWatchSearchUrl(m.t);
 
   const renderDetailContent = (desc, trailerId, platforms, loadingDesc, loadingTrailer, loadingPlat) => `
     <div class="p-5 space-y-4">
@@ -180,7 +143,7 @@ async function openMovieDetailModal(movieId, opts = {}) {
 
       <!-- Available Streaming Platforms Only -->
       <div class="space-y-2">
-        <div class="text-[12px] font-bold text-white">${state.lang === 'he' ? 'זמין לצפייה ב:' : 'Available On:'}</div>
+        <div class="text-[12px] font-bold text-white">${state.lang === 'he' ? `זמין לצפייה ב${regionName(STREAM_REGION)}:` : `Available in ${regionName(STREAM_REGION)}:`}</div>
         ${loadingPlat ? `
           <div class="text-[12px] text-onesub">${state.lang === 'he' ? 'בודק זמינות בפלטפורמות...' : 'Checking platform availability...'}</div>
         ` : platforms.length > 0 ? `
@@ -191,9 +154,12 @@ async function openMovieDetailModal(movieId, opts = {}) {
               </a>
             `).join('')}
           </div>
+          <a href="${justWatchUrl}" target="_blank" rel="noopener noreferrer" class="block text-center text-[12px] font-semibold text-onesub hover:text-white py-1">
+            ${state.lang === 'he' ? `כל השירותים ב${regionName(STREAM_REGION)} ב-JustWatch ←` : `Every service in ${regionName(STREAM_REGION)} on JustWatch →`}
+          </a>
         ` : `
           <a href="${justWatchUrl}" target="_blank" rel="noopener noreferrer" class="one-pill w-full bg-onecard2 text-zinc-200 text-[12px] font-semibold flex items-center justify-center gap-1.5">
-            <span>${state.lang === 'he' ? 'לא נמצא ב-Netflix / Prime / Apple / Disney+ — בדוק ב-JustWatch' : 'Not listed on Netflix / Prime / Apple / Disney+ — Check JustWatch'}</span>
+            <span>${state.lang === 'he' ? `איפה לצפות ב${regionName(STREAM_REGION)}? בדוק ב-JustWatch` : `Where to watch in ${regionName(STREAM_REGION)}? Check JustWatch`}</span>
             <i data-lucide="external-link" class="w-3 h-3"></i>
           </a>
         `}
@@ -250,12 +216,13 @@ async function openMovieDetailModal(movieId, opts = {}) {
     });
   };
 
-  openModal(renderDetailContent(cached.desc || fallbackDesc, cached.trailerId || m.yt || '', cached.platforms || [], !cached.desc, !(cached.trailerId || m.yt) && !cached.trailerChecked, !cached.platforms));
+  openModal(renderDetailContent(cached.desc || fallbackDesc, cached.trailerId || m.yt || '', (cached.platformsV === PLATFORMS_VERSION && cached.platformsRegion === STREAM_REGION ? cached.platforms : null) || [], !cached.desc, !(cached.trailerId || m.yt) && !cached.trailerChecked, !(cached.platformsV === PLATFORMS_VERSION && cached.platformsRegion === STREAM_REGION && cached.platforms)));
   bindDetailButtons();
 
   let desc = cached.desc || '';
   let trailerId = cached.trailerId || m.yt || '';
-  let platforms = cached.platforms || null;
+  const platformsFresh = cached.platformsV === PLATFORMS_VERSION && cached.platformsRegion === STREAM_REGION;
+  let platforms = platformsFresh ? cached.platforms : null;
 
   await Promise.all([
     (async () => {
@@ -304,7 +271,7 @@ async function openMovieDetailModal(movieId, opts = {}) {
     })()
   ]);
 
-  movieInfoCache[m.id] = { ...(movieInfoCache[m.id] || {}), desc, trailerId, platforms, trailerChecked: true };
+  movieInfoCache[m.id] = { ...(movieInfoCache[m.id] || {}), desc, trailerId, platforms, platformsV: PLATFORMS_VERSION, platformsRegion: STREAM_REGION, trailerChecked: true };
   safeSet(MOVIE_INFO_CACHE_KEY, movieInfoCache);
 
   if (!document.getElementById('modalRoot').classList.contains('hidden')) {
