@@ -1,35 +1,70 @@
 // ======================== WATCHED & SMART INSERTION ========================
 // ======================== PLATFORM AVAILABILITY & MOVIE DETAILS POP-UP ========================
 
-async function resolveStreamingPlatforms(m) {
-  // Live data from TMDB/JustWatch for this country when a TMDB key is configured.
-  const live = await tmdbStreamingPlatforms(m);
-  if (live) return live;
-  const qEnc = encodeURIComponent(m.t);
-  const platforms = [];
-  // Netflix / Prime / Disney+ are only shown when TMDB confirms them for this country (above).
-  // Without TMDB there's no reliable per-country data for them, so the section links to JustWatch.
+// Netflix, Prime Video, Disney+ and Apple TV buttons, shown only when the movie is on that service:
+// Wikidata has the film's own ID there (matched through its IMDb/Wikidata entry) — the button opens
+// that exact title page — or a live check for your country finds it (Apple's search; TMDB with a key).
+const STREAMING_SERVICES = [
+  { id: 'netflix', name: 'Netflix', prop: 'P1874', label: /netflix/i, cls: 'bg-[#E50914]/15 border-[#E50914]/45 text-[#FF4D57]', search: q => `https://www.netflix.com/search?q=${q}` },
+  { id: 'prime', name: 'Prime Video', prop: 'P8055', label: /prime video|amazon/i, cls: 'bg-[#00A8E1]/15 border-[#00A8E1]/45 text-[#38BDF8]', search: q => `https://www.primevideo.com/search?phrase=${q}` },
+  { id: 'disney', name: 'Disney+', prop: 'P7595', label: /disney/i, cls: 'bg-[#113CCF]/25 border-[#3B82F6]/45 text-[#93C5FD]', search: q => `https://www.disneyplus.com/search?q=${q}` },
+  { id: 'apple', name: 'Apple TV', prop: 'P9586', label: /apple tv/i, cls: 'bg-white/10 border-white/25 text-white', search: q => `https://tv.apple.com/search?term=${q}` }
+];
 
-  // Live check of Apple TV / iTunes in this country via Apple's free public search API
-  let appleUrl = '';
-  {
-    try {
-      const itRes = await fetch(`https://itunes.apple.com/search?term=${qEnc}&media=movie&entity=movie&country=${STREAM_REGION}&limit=5`);
-      if (itRes.ok) {
-        const itData = await itRes.json();
-        const match = (itData.results || []).find(r => {
-          const rTitle = (r.trackName || '').toLowerCase();
-          const rYear = Number((r.releaseDate || '').slice(0, 4));
-          return rTitle.includes(m.t.toLowerCase()) && (!rYear || Math.abs(rYear - m.y) <= 2);
-        });
-        if (match && match.trackViewUrl) appleUrl = match.trackViewUrl;
-      }
-    } catch (e) {}
-  }
-  if (appleUrl) {
-    platforms.push({ id: 'apple', name: 'Apple TV', url: appleUrl, cls: 'bg-white/10 border-white/25 text-white' });
-  }
-  return platforms;
+// Direct title links from Wikidata: { netflix: 'https://…', … }
+async function wikidataServiceLinks(m) {
+  const out = {};
+  try {
+    const qid = await wikidataQidForMovie(m);
+    if (!qid) return out;
+    const ents = await wdGetEntities([qid, ...STREAMING_SERVICES.map(s => s.prop)], 'claims|labels');
+    const film = ents[qid] || {};
+    STREAMING_SERVICES.forEach(svc => {
+      const prop = ents[svc.prop] || {};
+      const label = (prop.labels && prop.labels.en && prop.labels.en.value) || '';
+      if (!svc.label.test(label)) return; // not the property we expect: don't guess
+      const formatter = wdValues(prop.claims, 'P1630').find(f => typeof f === 'string' && f.startsWith('https://') && f.includes('$1'));
+      const id = wdValues(film.claims, svc.prop).find(v => typeof v === 'string' && /^[\w.\-\/]{1,120}$/.test(v));
+      if (formatter && id) out[svc.id] = formatter.replace('$1', id);
+    });
+    const imdb = wdValues(film.claims, 'P345').find(v => /^tt\d{5,10}$/.test(v));
+    if (imdb) { const info = movieInfoCache[m.id] || (movieInfoCache[m.id] = {}); info.imdb = imdb; }
+  } catch (e) {}
+  return out;
+}
+
+async function resolveStreamingPlatforms(m) {
+  const qEnc = encodeURIComponent(m.t);
+  const [links, live, apple] = await Promise.all([
+    wikidataServiceLinks(m),
+    tmdbStreamingPlatforms(m),        // null without a TMDB key
+    appleTvInRegion(m)                // live check with Apple's free search for this country
+  ]);
+  const liveIds = new Set((live || []).map(p => p.id));
+  const platforms = STREAMING_SERVICES.map(svc => {
+    let url = links[svc.id] || '';
+    let availableHere = liveIds.has(svc.id);
+    if (svc.id === 'apple' && apple) { url = url || apple; availableHere = true; }
+    return { id: svc.id, name: svc.name, cls: svc.cls, url: url || svc.search(qEnc), exact: Boolean(url), availableHere };
+  });
+  // Other services TMDB finds in this country (yes, HOT, …)
+  (live || []).filter(p => !STREAMING_SERVICES.some(s => s.id === p.id)).forEach(p => platforms.push({ ...p, exact: false, availableHere: true }));
+  // Only services the movie is really on: its own ID on that service (via IMDb/Wikidata) or a live check
+  return platforms.filter(p => p.exact || p.availableHere);
+}
+
+async function appleTvInRegion(m) {
+  try {
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(m.t)}&media=movie&entity=movie&country=${STREAM_REGION}&limit=5`);
+    if (!res.ok) return '';
+    const data = await res.json();
+    const match = (data.results || []).find(r => {
+      const title = (r.trackName || '').toLowerCase();
+      const year = Number((r.releaseDate || '').slice(0, 4));
+      return title.includes(m.t.toLowerCase()) && (!year || Math.abs(year - m.y) <= 2);
+    });
+    return match && match.trackViewUrl && /^https:\/\//.test(match.trackViewUrl) ? match.trackViewUrl : '';
+  } catch (e) { return ''; }
 }
 
 // opts.swipe = { onLike, onPass }: opened from a swipe card, so show Like / Pass
@@ -143,23 +178,24 @@ async function openMovieDetailModal(movieId, opts = {}) {
 
       <!-- Available Streaming Platforms Only -->
       <div class="space-y-2">
-        <div class="text-[12px] font-bold text-white">${state.lang === 'he' ? `זמין לצפייה ב${regionName(STREAM_REGION)}:` : `Available in ${regionName(STREAM_REGION)}:`}</div>
+        <div class="text-[12px] font-bold text-white">${state.lang === 'he' ? 'צפה ב:' : 'Watch on:'}</div>
         ${loadingPlat ? `
-          <div class="text-[12px] text-onesub">${state.lang === 'he' ? 'בודק זמינות בפלטפורמות...' : 'Checking platform availability...'}</div>
-        ` : platforms.length > 0 ? `
+          <div class="text-[12px] text-onesub">${state.lang === 'he' ? 'מחפש את הסרט בשירותים...' : 'Finding the movie on each service...'}</div>
+        ` : platforms.length ? `
           <div class="grid ${platforms.length === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
             ${platforms.map(p => `
-              <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="h-10 px-3 rounded-full border ${p.cls} text-[12px] font-bold flex items-center justify-center gap-1.5">
-                <span>${escapeHtml(p.name)}</span><i data-lucide="external-link" class="w-3 h-3"></i>
+              <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="h-11 px-3 rounded-full border ${p.cls} text-[12px] font-bold flex items-center justify-center gap-1.5" title="${p.exact ? (state.lang === 'he' ? 'עמוד הסרט' : 'Movie page') : (state.lang === 'he' ? 'חיפוש' : 'Search')}">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i><span>${escapeHtml(p.name)}</span>${p.availableHere ? `<span class="text-emerald-300" aria-label="${state.lang === 'he' ? 'זמין במדינה שלך' : 'available in your country'}">✓</span>` : ''}
               </a>
             `).join('')}
           </div>
+          ${platforms.some(p => p.availableHere) ? `<p class="text-[11px] text-onesub leading-snug">${state.lang === 'he' ? `✓ = נבדק וזמין ב${regionName(STREAM_REGION)}` : `✓ = checked and available in ${regionName(STREAM_REGION)}`}</p>` : ''}
           <a href="${justWatchUrl}" target="_blank" rel="noopener noreferrer" class="block text-center text-[12px] font-semibold text-onesub hover:text-white py-1">
-            ${state.lang === 'he' ? `כל השירותים ב${regionName(STREAM_REGION)} ב-JustWatch ←` : `Every service in ${regionName(STREAM_REGION)} on JustWatch →`}
+            ${state.lang === 'he' ? `מה זמין ב${regionName(STREAM_REGION)}? בדוק ב-JustWatch ←` : `What's available in ${regionName(STREAM_REGION)}? Check JustWatch →`}
           </a>
         ` : `
           <a href="${justWatchUrl}" target="_blank" rel="noopener noreferrer" class="one-pill w-full bg-onecard2 text-zinc-200 text-[12px] font-semibold flex items-center justify-center gap-1.5">
-            <span>${state.lang === 'he' ? `איפה לצפות ב${regionName(STREAM_REGION)}? בדוק ב-JustWatch` : `Where to watch in ${regionName(STREAM_REGION)}? Check JustWatch`}</span>
+            <span>${state.lang === 'he' ? `לא נמצא ב-Netflix / Prime / Disney+ / Apple TV — בדוק ב-JustWatch` : `Not found on Netflix / Prime / Disney+ / Apple TV — check JustWatch`}</span>
             <i data-lucide="external-link" class="w-3 h-3"></i>
           </a>
         `}

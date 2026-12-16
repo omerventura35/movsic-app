@@ -1,7 +1,7 @@
 // Movsic service worker: the website keeps working on a weak or missing connection.
 // App files: served from cache, refreshed in the background (stale-while-revalidate).
 // version.json and the APK always come from the network. Other sites are never touched.
-const BUILD = '1.5-20261216180712';
+const BUILD = '1.6-20261216181543';
 const CACHE = 'movsic-' + BUILD;
 const SHELL = [
   "./",

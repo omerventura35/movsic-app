@@ -1,16 +1,16 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
-  "apk": "https://omerventura35.github.io/movsic-app/download/Movsic-1.5.apk",
+  "versionCode": 7,
+  "versionName": "1.6",
+  "apk": "https://omerventura35.github.io/movsic-app/download/Movsic-1.6.apk",
   "notes": [
-    "\"Available in\" now matches your country — no more Netflix/Prime buttons for movies that aren't available in Israel",
-    "Your country is detected automatically from your phone",
-    "New link to every streaming service in your country on JustWatch"
+    "Netflix, Prime Video, Disney+ and Apple TV buttons are back — only when the movie is really on that service",
+    "Buttons open the movie's own page on the service, matched through its IMDb entry",
+    "✓ marks services checked as available in your country"
   ],
   "notesHe": [
-    "\"זמין לצפייה\" מותאם עכשיו למדינה שלך — בלי כפתורי Netflix/Prime לסרטים שלא זמינים בישראל",
-    "המדינה מזוהה אוטומטית מהטלפון",
-    "קישור חדש לכל שירותי הסטרימינג במדינה שלך ב-JustWatch"
+    "כפתורי Netflix, Prime Video, Disney+ ו-Apple TV חזרו — רק כשהסרט באמת נמצא בשירות",
+    "הכפתורים פותחים ישר את עמוד הסרט בשירות, לפי הרשומה שלו ב-IMDb",
+    "✓ מסמן שירות שנבדק וזמין במדינה שלך"
   ],
-  "published": "2026-12-16T18:07:12Z"
+  "published": "2026-12-16T18:15:43Z"
 }

@@ -334,7 +334,7 @@ function justWatchSearchUrl(title) {
   return `https://www.justwatch.com/${c}/search?q=${encodeURIComponent(title)}`;
 }
 // Bump when the way platforms are worked out changes, so old saved results are redone
-const PLATFORMS_VERSION = 2;
+const PLATFORMS_VERSION = 3;
 async function tmdbGet(path) {
   const res = await fetch(APP_ORIGIN + '/api/tmdb/' + path);
   if (!res.ok) throw new Error('tmdb ' + res.status);
