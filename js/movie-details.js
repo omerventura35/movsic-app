@@ -88,6 +88,34 @@ async function wikidataQidForMovie(m) {
   }
   return '';
 }
+// ---- Stremio: open the movie's page in the Stremio app (or Stremio Web) by its IMDb id
+async function imdbIdForMovie(m) {
+  const info = movieInfoCache[m.id] || (movieInfoCache[m.id] = {});
+  if (info.imdb) return info.imdb;
+  try {
+    const qid = await wikidataQidForMovie(m);
+    if (!qid) return '';
+    const ent = (await wdGetEntities([qid], 'claims'))[qid] || {};
+    const imdb = wdValues(ent.claims, 'P345').find(v => /^tt\d{5,10}$/.test(v)) || '';
+    if (imdb) { info.imdb = imdb; safeSet(MOVIE_INFO_CACHE_KEY, movieInfoCache); }
+    return imdb;
+  } catch (e) { return ''; }
+}
+
+async function openInStremio(m, btn) {
+  const he = state.lang === 'he';
+  if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
+  const imdb = await imdbIdForMovie(m);
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; }
+  const q = encodeURIComponent(m.t);
+  const appUrl = imdb ? `stremio:///detail/movie/${imdb}` : `stremio:///search?search=${q}`;
+  const webUrl = imdb ? `https://web.stremio.com/#/detail/movie/${imdb}` : `https://web.stremio.com/#/search?search=${q}`;
+  if (!imdb) showToast(he ? 'פותח חיפוש ב-Stremio' : 'Opening a search in Stremio');
+  // App: opens Stremio if installed, otherwise Stremio Web. Website: Stremio Web.
+  if (NATIVE && window.MovsicNative.openStremio) window.MovsicNative.openStremio(appUrl, webUrl);
+  else openExternalUrl(webUrl);
+}
+
 async function wikidataTrailerId(m) {
   try {
     const qid = await wikidataQidForMovie(m);
@@ -171,6 +199,9 @@ async function openMovieDetailModal(movieId, opts = {}) {
         `}
       </div>
 
+      <button type="button" id="btnDetailStremio" class="one-btn w-full bg-[#7B5BF5]/15 border border-[#7B5BF5]/45 text-[#C4B5FD] text-[14px] font-semibold flex items-center justify-center gap-2">
+        <i data-lucide="play-circle" class="w-4 h-4"></i><span>${state.lang === 'he' ? 'צפה ב-Stremio' : 'Watch on Stremio'}</span>
+      </button>
       ${renderAiDetailButton(m)}
       ${opts.swipe ? `
         <div class="grid grid-cols-2 gap-2.5 pt-1">
@@ -204,6 +235,7 @@ async function openMovieDetailModal(movieId, opts = {}) {
       toggleWatched(m.id, true);
     });
     bindAiDetailButton();
+    document.getElementById('btnDetailStremio')?.addEventListener('click', (e) => openInStremio(m, e.currentTarget));
     document.getElementById('btnDetailLike')?.addEventListener('click', () => { closeModal(); opts.swipe.onLike(); });
     document.getElementById('btnDetailPass')?.addEventListener('click', () => { closeModal(); opts.swipe.onPass(); });
     document.getElementById('btnDetailRemoveCustom')?.addEventListener('click', () => {

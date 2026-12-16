@@ -7,8 +7,14 @@ const AI_KEY_STORE = 'movsic_gemini_key';
 const AI_MODELS_STORE = 'movsic_gemini_models';
 const AI_STUDIO_KEY_URL = 'https://aistudio.google.com/apikey';
 
+// Built-in AI for everyone: free Llama on Cloudflare (server/ai-worker). No key in the app.
+const AI_SERVER_URL = '__AI_SERVER_URL__';
+function hasBuiltInAi() { return /^https:\/\//.test(AI_SERVER_URL); }
+
 function getAiKey() { return String(safeGet(AI_KEY_STORE, '') || ''); }
-function hasAi() { return getAiKey().length > 20; }
+function hasAi() { return getAiKey().length > 20; } // own Gemini key connected (optional upgrade)
+function aiAvailable() { return hasAi() || hasBuiltInAi(); }
+function aiProviderName() { return hasAi() ? 'Google Gemini' : 'Llama (Meta) on Cloudflare'; }
 
 if (!state.ai) state.ai = { prompt: '', loading: false, results: null, intro: '', error: '' };
 
@@ -24,6 +30,8 @@ function aiErrorText(e) {
   if (k === 'blocked') return he ? 'גוגל לא מאפשרת את המפתח הזה (אולי לא זמין במדינה או בחשבון)' : 'Google won\'t accept this key (it may not be available for your account or country)';
   if (k === 'net') return he ? 'אין חיבור לאינטרנט' : 'No internet connection';
   if (k === 'parse') return he ? 'ה-AI ענה בפורמט לא צפוי — נסה שוב' : 'The AI gave an unexpected answer — try again';
+  if (k === 'busy') return he ? `ה-AI עמוס — נסה שוב בעוד ${e.retryAfter || 30} שניות` : `AI is busy — try again in ${e.retryAfter || 30} seconds`;
+  if (k === 'daily') return he ? 'ה-AI החינמי הגיע למגבלה היומית — נסה שוב מחר' : 'The free AI reached today\'s limit — try again tomorrow';
   if (k === 'nomodel') return he ? 'לא נמצא מודל Gemini חינמי במפתח הזה' : 'No free Gemini model is available on this key';
   return (he ? 'שגיאת AI: ' : 'AI error: ') + String((e && e.message) || '').slice(0, 80);
 }
@@ -118,6 +126,31 @@ async function geminiJson(prompt, { temperature = 0.8 } = {}) {
   throw lastErr || new AiError('other');
 }
 
+// Built-in Llama server
+async function serverJson(prompt, { temperature = 0.7 } = {}) {
+  let res;
+  try {
+    res = await fetch(AI_SERVER_URL + '/v1/ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, temperature })
+    });
+  } catch (e) { throw new AiError('net'); }
+  let data = {};
+  try { data = await res.json(); } catch (e) {}
+  if (res.status === 429) throw Object.assign(new AiError('busy'), { retryAfter: Number(data.retryAfter) || 30 });
+  if (res.status === 503) throw new AiError('daily');
+  if (!res.ok || !data.ok) throw new AiError('other', data.error || ('HTTP ' + res.status));
+  return parseJsonLoose(data.text);
+}
+
+// Your own Gemini key if connected, otherwise the built-in free Llama
+async function aiJson(prompt, opts = {}) {
+  if (hasAi()) return geminiJson(prompt, opts);
+  if (hasBuiltInAi()) return serverJson(prompt, opts);
+  throw new AiError('key');
+}
+
 // ---------------- What the AI knows about you ----------------
 function tasteSummary() {
   const top = state.rankedIds.slice(0, 15).map(movieById).filter(Boolean).map(m => `${m.t} (${m.y})`);
@@ -159,7 +192,7 @@ Recommend 6 movies that fit the request. Prefer movies from the list above (give
 
 Answer with JSON only:
 {"intro": "string", "picks": [{"id": number or null, "title": "English title", "year": number, "reason": "string"}]}`;
-  const data = await geminiJson(prompt);
+  const data = await aiJson(prompt);
   const picks = (Array.isArray(data.picks) ? data.picks : []).slice(0, 8).map(resolveAiPick)
     .filter(p => p.title && !(p.movie && state.watched.has(p.movie.id)));
   if (!picks.length) throw new AiError('parse');
@@ -171,7 +204,7 @@ async function askAiWouldILike(m) {
   const prompt = `The user's favourite movies, best first: ${top.length ? top.join('; ') : '(none ranked yet)'}.
 Would they enjoy "${m.t}" (${m.y}, ${m.g.join('/')}${m.d ? ', directed by ' + m.d : ''})?
 Answer in ${answerLanguage()}. JSON only: {"verdict": "yes" | "maybe" | "no", "why": "two short sentences"}`;
-  const data = await geminiJson(prompt, { temperature: 0.5 });
+  const data = await aiJson(prompt, { temperature: 0.5 });
   const verdict = ['yes', 'maybe', 'no'].includes(data.verdict) ? data.verdict : 'maybe';
   return { verdict, why: String(data.why || '').slice(0, 400) };
 }
@@ -190,7 +223,7 @@ ${list}
 
 Pick the ONE candidate that best fits the whole group (nobody should hate it). Write in ${answerLanguage()}.
 JSON only: {"id": number, "reason": "one or two sentences", "perPerson": [{"name": "string", "why": "short sentence"}]}`;
-  const data = await geminiJson(prompt, { temperature: 0.4 });
+  const data = await aiJson(prompt, { temperature: 0.4 });
   const id = Number(data.id);
   if (!candidateIds.includes(id)) throw new AiError('parse');
   return sanitizeAiGroupPick({ id, reason: data.reason, perPerson: data.perPerson });
@@ -215,15 +248,29 @@ function renderAiSettingsSection() {
     <div class="bg-onecard2 rounded-[20px] p-3.5 space-y-2.5">
       <div class="flex items-center gap-2">
         <i data-lucide="sparkles" class="w-4 h-4 text-oneblue"></i>
-        <div class="text-[13px] font-semibold text-white">${he ? 'המלצות AI (Gemini, חינם)' : 'AI recommendations (Gemini, free)'}</div>
-        ${connected ? `<span class="ms-auto text-[11px] font-semibold text-emerald-300">${he ? 'מחובר ✓' : 'Connected ✓'}</span>` : ''}
+        <div class="text-[13px] font-semibold text-white">${he ? 'המלצות AI' : 'AI recommendations'}</div>
+        ${connected ? `<span class="ms-auto text-[11px] font-semibold text-emerald-300">Gemini ✓</span>` : ''}
       </div>
-      ${connected ? `
+      ${!connected && hasBuiltInAi() ? `
+        <p class="text-[12px] text-zinc-200">${he ? 'פועל ✓ — AI חינמי מובנה (Llama), בלי שום הגדרה.' : 'On ✓ — free built-in AI (Llama), no setup needed.'}</p>
+        <p class="text-[11px] text-onesub leading-relaxed">${he
+          ? 'הבקשה והסרטים שדירגת נשלחים לשרת של Movsic ב-Cloudflare כדי לקבל המלצות. לא נשמר מידע.'
+          : 'Your request and top-rated movies are sent to Movsic\'s server on Cloudflare to get picks. Nothing is stored.'}</p>
+        <details class="pt-1">
+          <summary class="text-[12px] font-semibold text-onesub cursor-pointer">${he ? 'אופציונלי: מפתח Gemini משלך (תשובות מהירות וחכמות יותר)' : 'Optional: your own Gemini key (faster, smarter answers)'}</summary>
+          <div class="space-y-2.5 pt-2.5">${aiKeyForm(he)}</div>
+        </details>
+      ` : connected ? `
         <p class="text-[11px] text-onesub leading-relaxed">${he
           ? 'הבקשות והסרטים שדירגת נשלחים ל-Gemini של Google דרך החשבון שלך. המפתח שמור רק בטלפון הזה.'
           : 'Your requests and top-rated movies go to Google\'s Gemini using your own account. The key is stored only on this phone.'}</p>
         <button type="button" id="btnAiDisconnect" class="one-pill w-full bg-onecard text-red-300 text-[12px] font-semibold">${he ? 'נתק' : 'Disconnect'}</button>
-      ` : `
+      ` : aiKeyForm(he)}
+    </div>`;
+}
+
+function aiKeyForm(he) {
+  return `
         <ol class="text-[12px] text-zinc-300 space-y-1 list-decimal ps-5">
           <li>${he ? 'פתח את Google AI Studio והתחבר עם חשבון Google' : 'Open Google AI Studio and sign in with your Google account'}</li>
           <li>${he ? 'הקש "Create API key" והעתק אותו' : 'Tap "Create API key" and copy it'}</li>
@@ -233,9 +280,7 @@ function renderAiSettingsSection() {
         <input id="aiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="${he ? 'הדבק את המפתח (AIza…)' : 'Paste your key (AIza…)'}"
           class="w-full h-11 bg-onecard rounded-full px-4 text-[14px] text-white placeholder-onesub outline-none focus:ring-2 focus:ring-oneblue" dir="ltr" />
         <button type="button" id="btnAiConnect" class="one-pill w-full bg-oneblue text-white text-[12px] font-bold">${he ? 'חבר' : 'Connect'}</button>
-        <p class="text-[10px] text-onesub">${he ? 'המפתח נשמר רק במכשיר הזה. בחדרים, רק המארח צריך מפתח.' : 'The key stays on this device. In rooms, only the host needs one.'}</p>
-      `}
-    </div>`;
+        <p class="text-[10px] text-onesub">${he ? 'המפתח נשמר רק במכשיר הזה. בחדרים, רק המארח צריך מפתח.' : 'The key stays on this device. In rooms, only the host needs one.'}</p>`;
 }
 
 async function connectAiKey(raw) {
@@ -278,7 +323,7 @@ const AI_EXAMPLES = {
 function renderAiPickerView() {
   const he = state.lang === 'he';
   const ai = state.ai;
-  if (!hasAi()) {
+  if (!aiAvailable()) {
     return `
       <div class="one-card p-5 space-y-4 text-center">
         <div class="w-12 h-12 rounded-full bg-oneblue/15 text-oneblue flex items-center justify-center mx-auto"><i data-lucide="sparkles" class="w-6 h-6"></i></div>
@@ -332,7 +377,7 @@ function renderAiResults(ai) {
           <p class="text-[13px] text-zinc-200 leading-snug">${escapeHtml(p.reason)}</p>
           <button type="button" data-ai-lookup="${i}" class="one-pill px-4 bg-onecard2 text-white text-[12px] font-semibold">${he ? 'תקציר, טריילר והוספה' : 'Summary, trailer & add'}</button>
         </div>`).join('')}
-      <p class="text-[10px] text-onesub text-center">${he ? 'המלצות מ-Google Gemini. AI יכול לטעות.' : 'Picks by Google Gemini. AI can make mistakes.'}</p>
+      <p class="text-[10px] text-onesub text-center">${he ? 'המלצות מ-' : 'Picks by '}${aiProviderName()}. ${he ? 'AI יכול לטעות.' : 'AI can make mistakes.'}</p>
     </div>`;
 }
 
@@ -394,7 +439,7 @@ function aiDetailAnswerHtml(r) {
   return `<div class="text-[13px] font-bold ${color} mb-1">✦ ${label}</div><p class="text-[13px] text-zinc-200 leading-snug">${escapeHtml(r.why)}</p>`;
 }
 function renderAiDetailButton(m) {
-  if (!hasAi()) return '';
+  if (!aiAvailable()) return '';
   const he = state.lang === 'he';
   if (aiDetailAnswers[m.id]) return `<div id="detailAiBox" class="bg-onecard2 rounded-[20px] p-3.5">${aiDetailAnswerHtml(aiDetailAnswers[m.id])}</div>`;
   return `
@@ -450,7 +495,7 @@ function renderAiGroupPick(g) {
         ${pick.perPerson.length ? `<ul class="space-y-1">${pick.perPerson.map(p => `<li class="text-[12px] text-zinc-300"><span class="font-semibold text-white">${escapeHtml(p.name)}:</span> ${escapeHtml(p.why)}</li>`).join('')}</ul>` : ''}
       </div>`;
   }
-  if (!g.isHost || !hasAi() || aiGroupCandidates(g).length < 2) return '';
+  if (!g.isHost || !aiAvailable() || aiGroupCandidates(g).length < 2) return '';
   return `
     <button type="button" id="btnAiGroupPick" class="one-btn w-full bg-onecard2 text-white text-[14px] font-semibold flex items-center justify-center gap-2 border border-oneblue/40">
       <i data-lucide="sparkles" class="w-4 h-4 text-oneblue"></i><span>${g.matchedIds.length >= 2 ? (he ? 'תן ל-AI לבחור מבין ההתאמות' : 'Let AI pick from your matches') : (he ? 'תן ל-AI לבחור לכולם' : 'Let AI pick for everyone')}</span>
